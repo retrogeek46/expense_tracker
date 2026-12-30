@@ -1,0 +1,52 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+# Web app and API
+:8080 {
+	encode gzip
+	request_body {
+		max_size 200MB
+	}
+	reverse_proxy app:8000
+}
+
+# Phone notifications
+:8090 {
+	reverse_proxy ntfy:8080
+}
+
+# Internal only (this port is not published): the app's single way out, to your desktop.
+# Only these two Ollama calls pass; pulling or deleting models does not.
+:11434 {
+	@allowed path /api/tags /api/chat
+	handle @allowed {
+		reverse_proxy {$OLLAMA_UPSTREAM:127.0.0.1:1} {
+			header_up Host {upstream_hostport}
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 200s
+			}
+		}
+	}
+	handle {
+		respond 403
+	}
+}
+
+# OPTIONAL, off by default: accept SMS from outside your VPN and nothing else.
+# Point your HTTPS domain or tunnel at this port, and publish it in compose.yaml.
+# :8443 {
+# 	@sms {
+# 		method POST
+# 		path /api/v1/ingest/sms /api/v1/ingest/sms/batch
+# 	}
+# 	handle @sms {
+# 		reverse_proxy app:8000
+# 	}
+# 	handle {
+# 		respond 404
+# 	}
+# }

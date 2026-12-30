@@ -1,0 +1,22 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Never commit real financial data
+*.pdf
+*.xls
+*.xlsx
+*.csv
+*.sqlite*
+*.tar.gz
+data/
+backups/
+
+# Generated
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+frontend/dist/
+.DS_Store

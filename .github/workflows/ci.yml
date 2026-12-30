@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: backend}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: backend/requirements*.txt}
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - name: Migrations match the models
+        env: {DATA_DIR: /tmp/ci-data, APP_PASSWORD: ci-only-password, SECRET_KEY: ci-only-0123456789abcdef0123456789abcdef}
+        run: python -m alembic upgrade head && python -m alembic check
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start with throwaway secrets
+        run: |
+          cp .env.example .env
+          for k in APP_PASSWORD SECRET_KEY NTFY_PASSWORD; do sed -i "s/^$k=.*/$k=$(openssl rand -hex 24)/" .env; done
+          docker compose up -d --build --wait --wait-timeout 180
+      - run: curl -fsS --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/healthz
+      - name: The app must not reach the internet
+        run: |
+          if docker compose exec -T app python -c "import socket; socket.create_connection(('1.1.1.1', 443), 3)"; then
+            echo "app container has internet access"; exit 1
+          fi
+      - if: failure()
+        run: docker compose logs
